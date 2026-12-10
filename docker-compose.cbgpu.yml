@@ -1,0 +1,17 @@
+# CBGPU deployment: the platform terminates HTTPS and routes to the gateway service below.
+services:
+  kakaotalk-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    restart: unless-stopped
+    environment:
+      KAKAOTALK_WEB_ACCESS_KEY: ${KAKAOTALK_WEB_ACCESS_KEY:?set KAKAOTALK_WEB_ACCESS_KEY}
+      KAKAOTALK_WEB_AGENT_TOKEN: ${KAKAOTALK_WEB_AGENT_TOKEN:-}
+    volumes:
+      - kakaotalk-web-data:/data
+    ports:
+      - "8080:8080"
+
+volumes:
+  kakaotalk-web-data:

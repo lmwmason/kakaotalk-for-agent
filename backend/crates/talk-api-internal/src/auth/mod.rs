@@ -1,0 +1,252 @@
+pub mod client;
+pub mod status;
+pub mod xvc;
+
+use reqwest::{header::CONTENT_TYPE, Method};
+
+use crate::{read_response, read_structured_response, ApiResult};
+
+use self::{
+    client::{AuthClient, Device},
+    xvc::XvcHasher,
+};
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct AccountForm<'a> {
+    pub email: &'a str,
+    pub password: &'a str,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Login {
+    #[serde(rename = "userId")]
+    pub user_id: u64,
+
+    // Kakao has dropped some of these from replies over time; only the three tokens/ids above
+    // and below are required, everything else is best-effort.
+    #[serde(rename = "countryIso", default)]
+    pub country_iso: String,
+    #[serde(rename = "countryCode", default)]
+    pub country_code: String,
+
+    #[serde(rename = "accountId", default)]
+    pub account_id: u64,
+
+    pub access_token: String,
+    pub refresh_token: String,
+    #[serde(default)]
+    pub token_type: String,
+
+    #[serde(rename = "autoLoginAccountId", default)]
+    pub auto_login_account_id: String,
+    #[serde(rename = "displayAccountId", default)]
+    pub display_account_id: String,
+
+    #[serde(rename = "mainDeviceAgentName", default)]
+    pub main_device_agent_name: String,
+    #[serde(rename = "mainDeviceAppVersion", default)]
+    pub main_device_app_version: String,
+}
+
+impl Login {
+    pub async fn request_with_account(
+        client: AuthClient<'_, impl XvcHasher>,
+        account: AccountForm<'_>,
+        forced: bool,
+    ) -> ApiResult<Self> {
+        #[derive(Serialize)]
+        struct Form<'a> {
+            #[serde(flatten)]
+            device: Device<'a>,
+
+            #[serde(flatten)]
+            account: AccountForm<'a>,
+            forced: bool,
+        }
+
+        let form = Form {
+            device: client.device,
+            account,
+            forced,
+        };
+
+        read_structured_response(
+            client
+                .request(Method::POST, "account/login.json", account.email)?
+                .form(&form),
+        )
+        .await
+    }
+
+    pub async fn request_with_token(
+        client: AuthClient<'_, impl XvcHasher>,
+        email: &str,
+        token: &str,
+        forced: bool,
+        locked: bool,
+    ) -> ApiResult<Self> {
+        #[derive(Serialize)]
+        struct Form<'a> {
+            #[serde(flatten)]
+            device: Device<'a>,
+
+            email: &'a str,
+            password: &'a str,
+            auto_login: bool,
+            autowithlock: bool,
+            forced: bool,
+        }
+
+        let form = Form {
+            device: client.device,
+            email,
+            password: token,
+            auto_login: true,
+            autowithlock: locked,
+            forced,
+        };
+
+        read_structured_response(
+            client
+                .request(Method::POST, "account/login.json", email)?
+                .form(&form),
+        )
+        .await
+    }
+}
+
+pub async fn request_passcode(
+    client: AuthClient<'_, impl XvcHasher>,
+    account: AccountForm<'_>,
+) -> ApiResult<()> {
+    #[derive(Serialize)]
+    struct Form<'a> {
+        #[serde(flatten)]
+        device: Device<'a>,
+
+        #[serde(flatten)]
+        account: AccountForm<'a>,
+    }
+
+    let form = Form {
+        device: client.device,
+        account,
+    };
+
+    read_response(
+        client
+            .request(Method::POST, "account/request_passcode.json", account.email)?
+            .form(&form),
+    )
+    .await?;
+
+    Ok(())
+}
+
+pub async fn register_device(
+    client: AuthClient<'_, impl XvcHasher>,
+    account: AccountForm<'_>,
+    passcode: &str,
+    permanent: bool,
+) -> ApiResult<()> {
+    #[derive(Serialize)]
+    struct Form<'a> {
+        #[serde(flatten)]
+        device: Device<'a>,
+
+        #[serde(flatten)]
+        account: AccountForm<'a>,
+
+        passcode: &'a str,
+        permanent: bool,
+    }
+
+    let form = Form {
+        device: client.device,
+        account,
+        passcode,
+        permanent,
+    };
+
+    read_response(
+        client
+            .request(Method::POST, "account/register_device.json", account.email)?
+            .form(&form),
+    )
+    .await?;
+
+    Ok(())
+}
+
+/// Result of `passcodeLogin/generate`: the number to type into the phone's KakaoTalk.
+#[derive(Debug, Clone, Deserialize)]
+pub struct PasscodeInfo {
+    pub passcode: String,
+
+    #[serde(rename = "remainingSeconds", default)]
+    pub remaining_seconds: i64,
+}
+
+/// New-device registration, step 1. Current KakaoTalk builds replaced `request_passcode.json`
+/// (404) with `passcodeLogin/generate`, which takes a JSON body and returns the passcode to
+/// enter on the phone. NOTE: the endpoint shape was taken from the macOS client flow documented
+/// in JungHoonGhae/openkakao-cli#60; the win32 path is assumed to match.
+pub async fn generate_passcode(
+    client: AuthClient<'_, impl XvcHasher>,
+    account: AccountForm<'_>,
+    permanent: bool,
+) -> ApiResult<PasscodeInfo> {
+    let body = serde_json::json!({
+        "email": account.email,
+        "password": account.password,
+        "permanent": permanent,
+        "device": {
+            "name": client.device.name,
+            "uuid": client.device.uuid,
+            "model": client.device.name,
+            "osVersion": "10.0",
+        },
+    });
+
+    read_structured_response(
+        client
+            .request(
+                Method::POST,
+                "account/passcodeLogin/generate",
+                account.email,
+            )?
+            .header(CONTENT_TYPE, "application/json")
+            .body(serde_json::to_vec(&body)?),
+    )
+    .await
+}
+
+/// New-device registration, step 2. Poll this until the user approves on the phone: status `-100`
+/// (`ApiError::Status(-100)`) means "not approved yet", `Ok` means the device is registered.
+/// Every call re-sends the credentials, so callers must bound the number of polls.
+pub async fn poll_register_device(
+    client: AuthClient<'_, impl XvcHasher>,
+    account: AccountForm<'_>,
+) -> ApiResult<()> {
+    let body = serde_json::json!({
+        "email": account.email,
+        "password": account.password,
+        "device": { "uuid": client.device.uuid },
+    });
+
+    read_response(
+        client
+            .request(
+                Method::POST,
+                "account/passcodeLogin/registerDevice",
+                account.email,
+            )?
+            .header(CONTENT_TYPE, "application/json")
+            .body(serde_json::to_vec(&body)?),
+    )
+    .await?;
+
+    Ok(())
+}

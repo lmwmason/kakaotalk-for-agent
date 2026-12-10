@@ -1,0 +1,25 @@
+# Self-hosted KakaoTalk web gateway (for friends). Build context: repository root.
+FROM node:20-bookworm-slim AS frontend
+RUN corepack enable
+WORKDIR /src
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --ignore-scripts
+COPY tsconfig.json tsconfig.node.json vite.config.ts ./
+COPY frontend ./frontend
+RUN pnpm run frontend:build
+
+FROM rust:1-bookworm AS backend
+RUN apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY . .
+RUN cargo build --release -p kakaotalk-web
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libssl3 && rm -rf /var/lib/apt/lists/* \
+ && useradd -r -u 10001 kakao && mkdir /data && chown kakao /data
+COPY --from=backend /src/target/release/kakaotalk-web /usr/local/bin/
+COPY --from=frontend /src/frontend/dist /app/dist
+USER kakao
+ENV KAKAOTALK_WEB_DIST=/app/dist KAKAOTALK_WEB_DATA_DIR=/data KAKAOTALK_WEB_BIND=0.0.0.0:8080
+VOLUME /data
+CMD ["kakaotalk-web"]

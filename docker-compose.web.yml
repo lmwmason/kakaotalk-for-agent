@@ -1,0 +1,34 @@
+services:
+  kakaotalk-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    restart: unless-stopped
+    environment:
+      # Required, >= 16 chars. Friends open https://<domain>/?key=<this value> once.
+      KAKAOTALK_WEB_ACCESS_KEY: ${KAKAOTALK_WEB_ACCESS_KEY:?set KAKAOTALK_WEB_ACCESS_KEY in .env}
+    volumes:
+      - kakaotalk-web-data:/data
+    # Not published: only the proxy below can reach it.
+    expose:
+      - "8080"
+
+  # TLS termination (automatic Let's Encrypt certificate). Needs a domain pointing at this host
+  # and ports 80/443 open. Cookies are Secure-only, so the site does not work over plain HTTP.
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      KAKAOTALK_WEB_DOMAIN: ${KAKAOTALK_WEB_DOMAIN:?set KAKAOTALK_WEB_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile.web:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - kakaotalk-web
+
+volumes:
+  kakaotalk-web-data:
+  caddy-data:

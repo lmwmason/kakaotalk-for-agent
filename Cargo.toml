@@ -1,0 +1,34 @@
+[workspace]
+resolver = "2"
+
+members = ["./backend/bin/*", "./backend/crates/*"]
+# Web fork: the Tauri desktop app is excluded because its git-pinned tauri plugins
+# (plugins-workspace@8d60454) no longer resolve with current cargo ("invalid character `{` in package name").
+exclude = ["backend/bin/app"]
+
+[workspace.package]
+version = "0.5.1"
+license = "Apache-2.0"
+authors = ["KiwiTalk contributors"]
+edition = "2021"
+repository = "https://github.com/KiwiTalk/KiwiTalk"
+rust-version = "1.57"
+
+[workspace.dependencies]
+tokio = "1"
+tauri = "1.6.2"
+log = "0.4.20"
+anyhow = "1.0.82"
+serde = { version = "1.0.200", features = ["derive"] }
+
+[workspace.dependencies.headless-talk]
+version = "0.6.1"
+path = "./backend/crates/headless-talk"
+
+[workspace.dependencies.talk-api-internal]
+version = "0.4.1"
+path = "./backend/crates/talk-api-internal"
+
+[workspace.dependencies.talk-loco-client]
+version = "0.6.1"
+path = "./backend/crates/talk-loco-client"

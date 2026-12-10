@@ -1,0 +1,8 @@
+{$KAKAOTALK_WEB_DOMAIN} {
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		Referrer-Policy "no-referrer"
+		X-Content-Type-Options "nosniff"
+	}
+	reverse_proxy kakaotalk-web:8080
+}

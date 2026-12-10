@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "useDefineForClassFields": true,
+    "lib": ["DOM", "DOM.Iterable", "ESNext"],
+    "allowJs": false,
+    "skipLibCheck": true,
+    "esModuleInterop": false,
+    "allowSyntheticDefaultImports": true,
+    "strict": true,
+    "forceConsistentCasingInFileNames": true,
+    "module": "ESNext",
+    "moduleResolution": "Node",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "preserve",
+    "jsxImportSource": "solid-js",
+    "types": [
+      "vite-plugin-solid-svg/types-component-solid",
+      "vite/client",
+      "./frontend/kiwitalk.d.ts"
+    ],
+    "paths": {
+      "@/*": ["./frontend/src/*"]
+    }
+  },
+  "include": ["frontend/src"],
+  // Web fork: storybook-solidjs is dropped (its published manifest links to a local path pnpm rejects).
+  "exclude": ["**/*.stories.tsx"],
+  "references": [{ "path": "./tsconfig.node.json" }]
+}
