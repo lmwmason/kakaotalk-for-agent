@@ -12,6 +12,8 @@ FROM rust:1-bookworm AS backend
 RUN apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
+# Small build hosts (2 GB) get OOM-killed when rustc runs one job per host CPU.
+ENV CARGO_BUILD_JOBS=2 CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_INCREMENTAL=0
 RUN cargo build --release -p kakaotalk-web
 
 FROM debian:bookworm-slim
