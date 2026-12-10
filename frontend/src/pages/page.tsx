@@ -14,6 +14,7 @@ import { DeviceRegisterPage } from './login/device-register/page';
 import { LoginEndPage } from './login/end';
 import { ChatPage } from './main/channel/chat';
 import { FriendListPage } from './main/friend';
+import { SettingsPage } from './main/settings/page';
 
 export const App = () => {
   const [, { changeLanguage }] = useTransContext();
@@ -70,6 +71,7 @@ export const App = () => {
             <Route path={'/'} component={ChatPage} />
           </Route>
         </Route>
+        <Route path={'/settings'} component={SettingsPage} />
         <Route path={'/*'} element={<div>TODO</div>} />
       </Route>
       <Route path={'/login'} component={LoginBasePage}>
